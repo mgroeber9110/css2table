@@ -1,10 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "css2table"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Converts the CSS layouts of modern web pages into HTML4 tables for legacy browsers"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.9"
-dependencies = ["lxml", "tinycss2", "cssselect2"]
+dependencies = [
+    "lxml>=4.9",
+    "tinycss2>=1.2",
+    "cssselect2>=0.7",
+]
+keywords = ["html", "css", "html4", "tables", "legacy browsers", "retro computing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Text Processing :: Markup :: HTML",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/mgroeber9110/css2table"
+Documentation = "https://github.com/mgroeber9110/css2table/blob/main/docs/api.md"
+Issues = "https://github.com/mgroeber9110/css2table/issues"
+Changelog = "https://github.com/mgroeber9110/css2table/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
@@ -12,13 +39,16 @@ test = ["pytest>=7"]
 [project.scripts]
 css2table = "css2table.__main__:main"
 
-[build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
-
 [tool.setuptools]
 packages = ["css2table"]
 
+[tool.setuptools.package-data]
+css2table = ["py.typed"]
+
+[tool.setuptools.dynamic]
+version = { attr = "css2table.__version__" }
+
 [tool.pytest.ini_options]
+testpaths = ["tests"]
 # Lets the tests import `tools` from the repository root.
 pythonpath = ["."]
