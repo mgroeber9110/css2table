@@ -9,7 +9,7 @@ description = "Converts the CSS layouts of modern web pages into HTML4 tables fo
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "lxml>=4.9",
     "tinycss2>=1.2",

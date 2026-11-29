@@ -67,7 +67,7 @@ pip install git+https://github.com/mgroeber9110/css2table   # latest main
 pip install -e '.[test]'         # development, from a clone
 ```
 
-Requires Python 3.9 or newer; dependencies are `lxml`, `tinycss2` and
+Requires Python 3.10 or newer; dependencies are `lxml`, `tinycss2` and
 `cssselect2`.
 
 ## Usage
