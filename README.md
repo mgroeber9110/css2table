@@ -4,7 +4,7 @@ Converts the CSS layout of modern web pages into HTML 4.01 with tables, so that
 browsers from around 2001 (IE 5/6, Netscape 4, Opera 5) show a similar layout.
 The output contains no JavaScript and only simple inline styles (CSS1).
 
-This is the first prototype of the converter. There is no proxy server yet.
+This is an early release of the converter library. There is no proxy server yet.
 
 ## Approach
 
@@ -74,12 +74,40 @@ link colors of `<body>` are kept, `&nbsp;` is kept, and table cells inside
 centered content set their own alignment, since legacy browsers differ in
 whether cells inherit it.
 
-## Usage
+## Installation
 
 ```sh
-pip install -e '.[test]'
-python -m css2table page.html -o page-legacy.html
-python -m css2table page.html --width 640 --encoding iso-8859-1 --base-url https://example.org/
+pip install css2table            # once it is published on PyPI
+pip install git+https://github.com/mgroeber9110/css2table   # latest main
+pip install -e '.[test]'         # development, from a clone
+```
+
+Requires Python 3.10 or newer; dependencies are `lxml`, `tinycss2` and
+`cssselect2`.
+
+## Usage
+
+As a library:
+
+```python
+from css2table import convert, convert_file
+
+# A page as text or bytes; only inline <style> blocks are used
+html4 = convert(page_html, viewport_width=800, base_url='https://example.org/')
+
+# A saved page; linked stylesheets are read relative to the file
+html4 = convert_file('saved/page.html')
+```
+
+Pass `load_stylesheet=` to `convert()` to supply linked stylesheets from
+elsewhere, e.g. from the network in a proxy. The full API is described in
+[docs/api.md](https://github.com/mgroeber9110/css2table/blob/main/docs/api.md).
+
+On the command line:
+
+```sh
+css2table page.html -o page-legacy.html
+css2table page.html --width 640 --encoding iso-8859-1 --base-url https://example.org/
 ```
 
 - `--width`: assumed screen width in pixels (default 800) for media queries and
@@ -92,13 +120,6 @@ Linked stylesheets are only loaded from local files relative to the input.
 Compiled stylesheets are cached in the process (the last 64), so converting
 several pages of the same site in one process is about twice as fast.
 
-As a library:
-
-```python
-from css2table import convert
-html4 = convert(open('page.html', 'rb').read(), viewport_width=800)
-```
-
 ## Examples and tests
 
 `examples/grid.html` and `examples/flex.html` are test pages with typical grid
@@ -108,7 +129,7 @@ and flexbox layouts; `examples/out/` contains the converted versions.
 real news sites (fixed headers, sliders, CSS tables, utility classes, ...)
 with neutral text; `tests/test_pages.py` checks the conversion of each
 pattern. The saved real-world pages themselves go in `testpages/` (not checked
-in, see [testpages/README.md](testpages/README.md)).
+in, see [testpages/README.md](https://github.com/mgroeber9110/css2table/blob/main/testpages/README.md)).
 
 ```sh
 python -m pytest
@@ -132,3 +153,13 @@ python tools/testpages.py
 - Boxes that end up empty (icons from icon fonts or `::before`) are removed.
 - Image formats are not converted: WebP, AVIF or SVG images need a later
   conversion step (e.g. in the proxy) to show up in legacy browsers.
+
+## Releases
+
+Releases are built and published by GitHub Actions when a version tag is
+pushed; see [docs/releasing.md](https://github.com/mgroeber9110/css2table/blob/main/docs/releasing.md). Changes are listed in
+[CHANGELOG.md](https://github.com/mgroeber9110/css2table/blob/main/CHANGELOG.md).
+
+## License
+
+MIT, see [LICENSE](https://github.com/mgroeber9110/css2table/blob/main/LICENSE).

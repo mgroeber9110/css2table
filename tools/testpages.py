@@ -21,7 +21,7 @@ import lxml.html
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from css2table import convert  # noqa: E402
-from css2table.__main__ import file_loader  # noqa: E402
+from css2table import file_loader  # noqa: E402
 from css2table.convert import DROP, Converter, parse  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'testpages')

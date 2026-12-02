@@ -7,6 +7,7 @@ legacy browser adapts the page to the window size and fonts by itself.
 
 import re
 from dataclasses import dataclass
+from typing import Callable, Optional, Union
 
 import lxml.html
 import tinycss2
@@ -90,6 +91,9 @@ LAYOUT_DISPLAYS = {'flex', 'inline-flex', 'grid', 'inline-grid', 'table', 'inlin
 ROW_GROUPS = {'table-header-group', 'table-row-group', 'table-footer-group'}
 VALIGN = {'center': 'middle', 'flex-end': 'bottom', 'end': 'bottom',
           'self-end': 'bottom', 'baseline': 'baseline'}
+
+#: Screen width in pixels that is assumed when none is given.
+DEFAULT_VIEWPORT_WIDTH = 800
 
 # Text shorter than this counts as a "label" and is not wrapped
 SHORT_TEXT = 40
@@ -1507,12 +1511,38 @@ def _has_height(el):
     return el.get('height') is not None or 'height' in (el.get('style') or '')
 
 
-def convert(html, viewport_width=800, base_url=None, load_stylesheet=None):
-    """Convert HTML text (str or bytes) into HTML 4.01 with a table layout.
+def convert(html: Union[str, bytes],
+            viewport_width: int = DEFAULT_VIEWPORT_WIDTH,
+            base_url: Optional[str] = None,
+            load_stylesheet: Optional[Callable[[str], Optional[str]]] = None) -> str:
+    """Convert a modern HTML page into HTML 4.01 with a table layout.
 
-    viewport_width: assumed screen width for media queries and estimates.
-    base_url: relative links and images are made absolute against it.
-    load_stylesheet: function url -> CSS text (or None) for <link>/@import.
+    The CSS of the page (``<style>``, ``<link rel="stylesheet">``,
+    ``@import`` and ``style`` attributes) is resolved per element, and the
+    layout is rebuilt with tables, ``<font>`` tags and HTML attributes. The
+    result contains no JavaScript and only minimal inline styles.
+
+    Args:
+        html: The page as text or bytes. Bytes are decoded by lxml, which
+            honours a ``<meta charset>`` in the document.
+        viewport_width: Assumed screen width in pixels. It decides which
+            media queries apply and is used to estimate widths, e.g. for
+            ``auto-fill`` grids or wrapping flex rows.
+        base_url: If given, relative links and image URLs are made absolute
+            against it (``<base href>`` in the page is honoured).
+        load_stylesheet: Callback that returns the CSS text for the URL of
+            a ``<link>`` or ``@import``, or ``None`` if it is not available.
+            Without it, only inline ``<style>`` blocks are used. See
+            :func:`css2table.file_loader` for a loader that reads local files.
+
+    Returns:
+        The converted page as a string, starting with the HTML 4.01
+        Transitional doctype and declaring ``charset=utf-8``.
+
+    Example::
+
+        from css2table import convert
+        html4 = convert('<div style="display:flex"><p>a</p><p>b</p></div>')
     """
     doc = parse(html)
     if base_url:
