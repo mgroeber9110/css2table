@@ -1,15 +1,15 @@
-"""The public API: convert_file, encode, file_loader and the command line."""
+"""The public API: convert_file, file_loader and the command line."""
 
 import subprocess
 import sys
 
 import css2table
-from css2table import DEFAULT_VIEWPORT_WIDTH, convert, convert_file, encode, file_loader
+from css2table import DEFAULT_VIEWPORT_WIDTH, convert, convert_file, file_loader
 from css2table.__main__ import main
 
 
 def test_public_names():
-    assert set(css2table.__all__) >= {'convert', 'convert_file', 'encode', 'file_loader',
+    assert set(css2table.__all__) >= {'convert', 'convert_file', 'file_loader',
                                       'DEFAULT_VIEWPORT_WIDTH', '__version__'}
     assert DEFAULT_VIEWPORT_WIDTH == 800
     assert css2table.__version__.count('.') >= 2
@@ -39,16 +39,6 @@ def test_convert_file_loads_linked_stylesheets(tmp_path):
     assert '<td' not in convert_file(page, load_stylesheet=lambda href: None)
 
 
-def test_encode_sets_charset_and_escapes():
-    html4 = convert('<p>Grüße €</p>')
-    data = encode(html4, 'iso-8859-1')
-    assert b'charset=iso-8859-1' in data
-    assert b'charset=utf-8' not in data
-    assert 'Grüße'.encode('iso-8859-1') in data
-    assert b'&#8364;' in data
-    assert encode(html4) == html4.encode('utf-8')
-
-
 def test_cli(tmp_path, capsysbinary):
     page = tmp_path / 'in.html'
     page.write_text('<div style="display:flex"><p>a</p><p>b</p></div>', encoding='utf-8')
@@ -57,7 +47,18 @@ def test_cli(tmp_path, capsysbinary):
     data = out.read_bytes()
     assert b'<table' in data and b'charset=iso-8859-1' in data
     main([str(page)])
-    assert capsysbinary.readouterr().out == encode(convert_file(page))
+    assert capsysbinary.readouterr().out == convert_file(page).encode('utf-8')
+
+
+def test_cli_encoding_escapes_unknown_characters(tmp_path):
+    page = tmp_path / 'in.html'
+    page.write_text('<meta charset="utf-8"><p>Gr\u00fc\u00dfe \u20ac</p>', encoding='utf-8')
+    out = tmp_path / 'out.html'
+    main([str(page), '-o', str(out), '--encoding', 'iso-8859-1'])
+    data = out.read_bytes()
+    assert b'charset=utf-8' not in data
+    assert 'Grüße'.encode('iso-8859-1') in data
+    assert b'&#8364;' in data
 
 
 def test_cli_version():

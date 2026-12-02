@@ -90,16 +90,13 @@ Requires Python 3.10 or newer; dependencies are `lxml`, `tinycss2` and
 As a library:
 
 ```python
-from css2table import convert, convert_file, encode
+from css2table import convert, convert_file
 
 # A page as text or bytes; only inline <style> blocks are used
 html4 = convert(page_html, viewport_width=800, base_url='https://example.org/')
 
 # A saved page; linked stylesheets are read relative to the file
 html4 = convert_file('saved/page.html')
-
-# Bytes for a legacy browser, with a matching <meta> charset
-data = encode(html4, 'iso-8859-1')
 ```
 
 Pass `load_stylesheet=` to `convert()` to supply linked stylesheets from

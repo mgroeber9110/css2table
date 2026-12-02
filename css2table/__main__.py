@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import __version__
-from .api import encode, file_loader
+from .api import file_loader
 from .convert import DEFAULT_VIEWPORT_WIDTH, convert
 
 __all__ = ['main', 'file_loader']  # file_loader is re-exported for old imports
@@ -35,7 +35,10 @@ def main(argv=None):
 
     result = convert(html, viewport_width=args.width, base_url=args.base_url,
                      load_stylesheet=file_loader(base_dir))
-    data = encode(result, args.encoding)
+    # Old browsers often handle iso-8859-1 better than UTF-8; characters the
+    # charset cannot represent become numeric character references
+    result = result.replace('charset=utf-8', 'charset=' + args.encoding, 1)
+    data = result.encode(args.encoding, errors='xmlcharrefreplace')
     if args.output:
         with open(args.output, 'wb') as f:
             f.write(data)

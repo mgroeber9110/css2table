@@ -1537,8 +1537,7 @@ def convert(html: Union[str, bytes],
 
     Returns:
         The converted page as a string, starting with the HTML 4.01
-        Transitional doctype and declaring ``charset=utf-8``. Use
-        :func:`css2table.encode` to encode it for another character set.
+        Transitional doctype and declaring ``charset=utf-8``.
 
     Example::
 

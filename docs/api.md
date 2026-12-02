@@ -45,22 +45,10 @@ the directory of `path` (see `file_loader`). This matches pages saved with
 "Save page as..." in a browser (`page.html` plus `page_files/`).
 
 ```python
-from css2table import convert_file, encode
+from css2table import convert_file
 
 html4 = convert_file('saved/news.html', viewport_width=640)
-open('news-legacy.html', 'wb').write(encode(html4, 'iso-8859-1'))
 ```
-
-## `encode(html4, encoding='utf-8') -> bytes`
-
-Encodes a converted page for a legacy browser: replaces the charset in the
-page's `Content-Type` meta tag with `encoding` and encodes the text.
-Characters that the encoding cannot represent become numeric character
-references such as `&#8364;`.
-
-Old browsers often handle `iso-8859-1` or `windows-1252` better than UTF-8.
-When serving the result over HTTP, send the same charset in the
-`Content-Type` header.
 
 ## `file_loader(base_dir) -> StylesheetLoader`
 
@@ -114,7 +102,7 @@ curl -s https://example.org/ | css2table - > legacy.html
 | `-o`, `--output` | Output file (default: standard output). |
 | `-w`, `--width` | Assumed screen width in px (default: 800). |
 | `--base-url` | Base URL for relative links and images. |
-| `--encoding` | Output character set (default: `utf-8`). |
+| `--encoding` | Output character set (default: `utf-8`); the page's `<meta>` charset is set to match, and characters it cannot represent become `&#…;`. |
 | `--version` | Print the version. |
 
 Linked stylesheets are loaded from local files relative to the input file (or
