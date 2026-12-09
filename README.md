@@ -4,7 +4,8 @@ Converts the CSS layout of modern web pages into HTML 4.01 with tables, so that
 browsers from around 2001 (IE 5/6, Netscape 4, Opera 5) show a similar layout.
 The output contains no JavaScript and only simple inline styles (CSS1).
 
-This is the first prototype of the converter. There is no proxy server yet.
+This is the first prototype of the converter. `examples/proxy.py` is a simple
+proxy for interactive testing (see below); there is no production proxy yet.
 
 ## Approach
 
@@ -98,6 +99,33 @@ As a library:
 from css2table import convert
 html4 = convert(open('page.html', 'rb').read(), viewport_width=800)
 ```
+
+## Sample proxy
+
+`examples/proxy.py` is a small HTTP proxy for trying the converter
+interactively. It converts HTML pages with `convert()` and passes images,
+stylesheets and all other files through unchanged. It needs only the standard
+library besides css2table.
+
+```sh
+pip install -e .
+python examples/proxy.py                    # http://127.0.0.1:8080/
+python examples/proxy.py --host 0.0.0.0 --port 8080 --width 640 --encoding iso-8859-1
+```
+
+- In a legacy browser, set the machine running the script as the HTTP proxy
+  and browse as usual. Since old browsers cannot speak current TLS, the proxy
+  fetches `http://` URLs over `https://` first (falling back to plain http) and
+  rewrites `https://` links in converted pages to `http://`
+  (`--no-https-upgrade` turns this off).
+- Without proxy settings, open `http://localhost:8080/` and enter a URL, or go
+  to `http://localhost:8080/https://example.org/` directly. Links and images
+  then lead back through the proxy, which also allows a quick check in a
+  modern browser.
+- Linked stylesheets are fetched over the network and cached in memory.
+
+It is a test tool: there is no access control, so only listen on addresses
+that untrusted machines cannot reach.
 
 ## Examples and tests
 
