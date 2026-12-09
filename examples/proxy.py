@@ -27,13 +27,15 @@ an address that untrusted machines cannot reach.
 
 import argparse
 import html
+import http.client
 import re
 import sys
 import threading
+import traceback
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 from css2table import convert
 
@@ -48,6 +50,14 @@ FORWARD_REQUEST = ('Accept', 'Accept-Language', 'Cookie', 'Content-Type',
 # Response headers passed back to the browser.
 FORWARD_RESPONSE = ('Content-Type', 'Last-Modified', 'Expires', 'Cache-Control',
                     'Set-Cookie')
+# Errors of a failed download
+FETCH_ERRORS = (urllib.error.URLError, http.client.HTTPException, OSError, ValueError)
+# Characters that stay as they are when a URL is made ASCII-only
+URL_SAFE = "%/:=&?~#+!$,;'@()*[]"
+HOST = re.compile(r'^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$', re.IGNORECASE)
+# Files that a server-relative request without a Referer may be asking for
+FILE_EXTENSIONS = {'js', 'mjs', 'css', 'html', 'htm', 'json', 'ico', 'png', 'gif',
+                   'jpg', 'jpeg', 'svg', 'webp', 'txt', 'xml', 'map', 'webmanifest'}
 HTML_TYPES = ('text/html', 'application/xhtml+xml')
 # Absolute URLs in the attributes of the converted page (lxml writes them
 # with double quotes).
@@ -93,7 +103,7 @@ class Fetcher:
                 return response, response.geturl()
             except urllib.error.HTTPError as e:
                 return e, e.geturl()
-            except (urllib.error.URLError, OSError):
+            except FETCH_ERRORS:
                 if i == len(urls) - 1:
                     raise
                 with self.lock:
@@ -107,11 +117,12 @@ class Fetcher:
             if url in self.stylesheets:
                 return self.stylesheets[url]
         try:
-            response, _ = self.open(url, {'Accept': 'text/css,*/*;q=0.1'})
+            response, _ = self.open(quote(url, safe=URL_SAFE),
+                                    {'Accept': 'text/css,*/*;q=0.1'})
             with response:
                 body = response.read() if response.status == 200 else None
                 charset = response.headers.get_content_charset() or 'utf-8'
-        except (urllib.error.URLError, OSError, ValueError):
+        except FETCH_ERRORS:
             body = None
         css = body.decode(charset, errors='replace') if body is not None else None
         with self.lock:
@@ -142,39 +153,72 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(501, 'HTTPS through this proxy is not supported')
 
     def handle_request(self, data=None):
+        try:  # http.server reads the request line as Latin-1
+            self.path = self.path.encode('latin-1').decode('utf-8')
+        except UnicodeError:
+            pass
         if self.path.startswith(('http://', 'https://')):
             # The browser uses us as its proxy: the path is the full URL.
             url, prefix = self.path, ''
         else:
             # Direct request: http://localhost:8080/<url>
-            target = self.path[1:]
-            if target.startswith('go?'):
-                target = parse_qs(target[3:]).get('url', [''])[0].strip()
-            if not target:
+            prefix = 'http://%s/' % self.headers.get(
+                'Host', '%s:%d' % self.server.server_address[:2])
+            if self.headers.get('Service-Worker') == 'script':
+                # A service worker that some other app registered for this
+                # address. A 404 makes the browser unregister it.
+                return self.send_error(404, 'No service workers here')
+            url = self.target_url(prefix)
+            if url is None:
                 return self.send_body(200, 'text/html; charset=utf-8',
                                       START_PAGE.encode())
-            if not target.startswith(('http://', 'https://')):
-                target = 'http://' + target
-            url, prefix = target, 'http://%s/' % self.headers.get(
-                'Host', '%s:%d' % self.server.server_address[:2])
+            if not url:
+                return self.send_error(404, 'Not a URL: %s' % self.path)
+        url = quote(url, safe=URL_SAFE)  # browsers may send raw non-ASCII
         headers = {k: self.headers[k] for k in FORWARD_REQUEST if self.headers[k]}
+        if prefix and headers.get('Referer', '').startswith(prefix):
+            headers['Referer'] = headers['Referer'][len(prefix):]
         try:
             response, final_url = self.fetcher.open(url, headers, data, self.command)
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            return self.send_error(502, 'Cannot fetch %s: %s' % (url, e))
-        with response:
-            body = response.read()
-            content_type = response.headers.get_content_type()
-            extra = [(k, v) for k in FORWARD_RESPONSE[1:]
-                     for v in response.headers.get_all(k) or ()]
-            if content_type in HTML_TYPES and body.strip():
-                charset = response.headers.get_content_charset()
+            with response:
+                body = response.read()
+        except FETCH_ERRORS as e:
+            return self.send_error(502, 'Cannot fetch %s: %r' % (url, e))
+        content_type = response.headers.get_content_type()
+        extra = [(k, v) for k in FORWARD_RESPONSE[1:]
+                 for v in response.headers.get_all(k) or ()]
+        if content_type in HTML_TYPES and body.strip():
+            charset = response.headers.get_content_charset()
+            try:
                 body = self.convert(body, charset, final_url, prefix)
-                type_header = 'text/html; charset=' + self.encoding
-                extra = [(k, v) for k, v in extra if k != 'Last-Modified']
-            else:
-                type_header = response.headers.get('Content-Type')
-            self.send_body(response.status, type_header, body, extra)
+            except Exception:
+                self.log_error('Cannot convert %s:\n%s', url, traceback.format_exc())
+                return self.send_error(500, 'Cannot convert %s' % url)
+            type_header = 'text/html; charset=' + self.encoding
+            extra = [(k, v) for k, v in extra if k != 'Last-Modified']
+        else:
+            type_header = response.headers.get('Content-Type')
+        self.send_body(response.status, type_header, body, extra)
+
+    def target_url(self, prefix):
+        """URL requested in direct mode: '' if there is none, None for the start page."""
+        path = self.path[1:]
+        if path.startswith('go?'):
+            path = parse_qs(path[3:]).get('url', [''])[0].strip()
+        if not path:
+            return None
+        if path.startswith(('http://', 'https://')):
+            return path
+        # A link that is relative to the server root (/script.js, /favicon.ico):
+        # resolve it against the page it came from.
+        referer = self.headers.get('Referer', '')
+        if referer.startswith(prefix + 'http'):
+            return urljoin(referer[len(prefix):], '/' + path)
+        # A URL typed without scheme (example.org/page)
+        host = path.split('/', 1)[0].split(':')[0]
+        if HOST.match(host) and host.rsplit('.', 1)[1].lower() not in FILE_EXTENSIONS:
+            return 'http://' + path
+        return ''
 
     def convert(self, body, charset, url, prefix):
         source = body

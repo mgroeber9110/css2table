@@ -121,7 +121,9 @@ python examples/proxy.py --host 0.0.0.0 --port 8080 --width 640 --encoding iso-8
 - Without proxy settings, open `http://localhost:8080/` and enter a URL, or go
   to `http://localhost:8080/https://example.org/` directly. Links and images
   then lead back through the proxy, which also allows a quick check in a
-  modern browser.
+  modern browser. Requests for server-relative paths such as `/favicon.ico`
+  are resolved against the page in the `Referer`. Service workers that another
+  app on the same address registered get a 404, so the browser removes them.
 - Linked stylesheets are fetched over the network and cached in memory.
 
 It is a test tool: there is no access control, so only listen on addresses

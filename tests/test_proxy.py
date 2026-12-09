@@ -3,6 +3,7 @@
 import http.client
 import importlib.util
 import pathlib
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -136,3 +137,43 @@ def test_upstream_errors_are_passed_on(servers):
     with pytest.raises(urllib.error.HTTPError) as error:
         via_proxy(server, upstream + '/missing')
     assert error.value.code == 404
+
+
+def direct_request(url, headers):
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+            request, timeout=30) as response:
+        return response.read()
+
+
+def test_root_relative_requests_use_the_referer(servers):
+    upstream, server = servers
+    # e.g. a script or favicon that the browser requests from the proxy's root
+    page = server + '/' + upstream + '/article'
+    assert direct_request(server + '/logo.png', {'Referer': page}) == PNG
+
+
+def test_unknown_root_relative_requests_are_not_fetched(servers):
+    _, server = servers
+    for path, headers in (('/workbox-b3c04f83.js', {}),
+                          ('/sw.js', {'Service-Worker': 'script'})):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            direct_request(server + path, headers)
+        assert error.value.code == 404
+
+
+def test_non_ascii_urls_are_quoted(servers):
+    upstream, server = servers
+    status, _ = raw_get(server, upstream + '/café')
+    assert status == 404  # passed on from the upstream server, not a proxy error
+
+
+def raw_get(proxy_url, url):
+    """Send the URL as raw UTF-8, as some browsers do (http.client refuses that)."""
+    with socket.create_connection(
+            (urlsplit(proxy_url).hostname, urlsplit(proxy_url).port), timeout=30) as sock:
+        sock.sendall(b'GET ' + url.encode() + b' HTTP/1.0\r\n\r\n')
+        response = b''
+        while chunk := sock.recv(65536):
+            response += chunk
+    return int(response.split()[1]), response
