@@ -557,3 +557,11 @@ def test_grid_with_side_columns_stacks_the_middle_column():
     rows = [tr for tr in outer.iter('tr') if tr.getparent() is outer or tr.getparent().getparent() is outer]
     assert len(rows) == 1
     assert not any(td.get('rowspan') for td in doc.iter('td'))
+
+
+def test_inline_spacing_with_zero_font_size():
+    # font-size: 0 on a container hides the whitespace between inline blocks
+    html = page('.row { font-size: 0 } .row a { margin: 0 8px; font-size: 14px }',
+                '<div class="row"><span style="padding: 0 4px">x</span><a href="#">A</a></div>')
+    doc = parse(html)
+    assert doc.xpath('//a')[0].text_content().strip('\xa0') == 'A'

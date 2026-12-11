@@ -323,6 +323,8 @@ class Converter:
         Without this, menu links that are spaced only by CSS run together.
         """
         def spaces(side):
+            if s.font_size <= 0:  # font-size: 0 hides the whitespace between inline blocks
+                return ''
             n = sum(px(s[prop + side], s.font_size) or 0 for prop in ('margin-', 'padding-'))
             return NBSP * min(3, round(n / (s.font_size * 0.3)))
         left, right = spaces('left'), spaces('right')
