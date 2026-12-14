@@ -177,3 +177,25 @@ def raw_get(proxy_url, url):
         while chunk := sock.recv(65536):
             response += chunk
     return int(response.split()[1]), response
+
+
+def test_upper_case_scheme_and_port(servers):
+    upstream, server = servers
+    url = upstream.replace('http://', 'HTTP://') + '/'
+    _, body = via_proxy(server, url)
+    assert b'<table' in body
+    _, image = direct(server + '/' + url + 'logo.png')
+    assert image == PNG
+
+
+@pytest.mark.parametrize('url, expected', [
+    ('HTTP://www.example.org:80/', 'http://www.example.org/'),
+    ('https://WWW.Example.org:443/a?b=1', 'https://www.example.org/a?b=1'),
+    ('http://example.org:8080', 'http://example.org:8080/'),
+    ('http://[::1]:80/x', 'http://[::1]/x'),
+    ('ftp://example.org/', None),
+    ('http://example.org:port/', None),
+    ('workbox-b3c04f83.js', None),
+])
+def test_web_url(url, expected):
+    assert proxy.web_url(url) == expected

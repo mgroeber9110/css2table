@@ -35,7 +35,7 @@ import traceback
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit, urlunsplit
 
 from css2table import convert
 
@@ -76,6 +76,32 @@ URL: <input type="text" name="url" size="50" value="https://">
 '''
 
 
+DEFAULT_PORTS = {'http': 80, 'https': 443}
+
+
+def web_url(url):
+    """url with lower-case scheme and host and without a default port.
+
+    None if it is not an absolute http(s) URL.
+    """
+    parts = urlsplit(url.strip())
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:  # not a number or out of range
+        return None
+    if scheme not in DEFAULT_PORTS or not parts.hostname:
+        return None
+    host = parts.hostname
+    if ':' in host:  # IPv6
+        host = '[%s]' % host
+    if port is not None and port != DEFAULT_PORTS[scheme]:
+        host += ':%d' % port
+    userinfo = parts.netloc.rpartition('@')[0]
+    netloc = userinfo + '@' + host if userinfo else host
+    return urlunsplit((scheme, netloc, parts.path or '/', parts.query, parts.fragment))
+
+
 class Fetcher:
     """Fetches URLs, trying https:// first for http:// URLs."""
 
@@ -91,7 +117,9 @@ class Fetcher:
         """Return (response, final url). HTTP errors are returned as responses."""
         urls = [url]
         parts = urlsplit(url)
-        if self.upgrade and parts.scheme == 'http' and parts.netloc not in self.plain_hosts:
+        # Only on the default port: a server on another port rarely speaks TLS there.
+        if (self.upgrade and parts.scheme == 'http' and parts.port is None
+                and parts.netloc not in self.plain_hosts):
             urls.insert(0, 'https' + url[4:])
         headers = dict(headers or {})
         headers['User-Agent'] = USER_AGENT
@@ -157,9 +185,10 @@ class Handler(BaseHTTPRequestHandler):
             self.path = self.path.encode('latin-1').decode('utf-8')
         except UnicodeError:
             pass
-        if self.path.startswith(('http://', 'https://')):
+        url = web_url(self.path)
+        if url:
             # The browser uses us as its proxy: the path is the full URL.
-            url, prefix = self.path, ''
+            prefix = ''
         else:
             # Direct request: http://localhost:8080/<url>
             prefix = 'http://%s/' % self.headers.get(
@@ -207,17 +236,19 @@ class Handler(BaseHTTPRequestHandler):
             path = parse_qs(path[3:]).get('url', [''])[0].strip()
         if not path:
             return None
-        if path.startswith(('http://', 'https://')):
-            return path
+        url = web_url(path)
+        if url:
+            return url
         # A link that is relative to the server root (/script.js, /favicon.ico):
         # resolve it against the page it came from.
         referer = self.headers.get('Referer', '')
-        if referer.startswith(prefix + 'http'):
-            return urljoin(referer[len(prefix):], '/' + path)
-        # A URL typed without scheme (example.org/page)
+        page = web_url(referer[len(prefix):]) if referer.startswith(prefix) else None
+        if page:
+            return urljoin(page, '/' + path)
+        # A URL typed without scheme (example.org/page, example.org:8080/page)
         host = path.split('/', 1)[0].split(':')[0]
         if HOST.match(host) and host.rsplit('.', 1)[1].lower() not in FILE_EXTENSIONS:
-            return 'http://' + path
+            return web_url('http://' + path) or ''
         return ''
 
     def convert(self, body, charset, url, prefix):
@@ -241,9 +272,10 @@ class Handler(BaseHTTPRequestHandler):
     def link(self, url, prefix):
         """URL that leads the browser back through the proxy."""
         url = html.unescape(url)
+        url = web_url(url) or url
         if prefix:
             url = prefix + url
-        elif self.fetcher.upgrade and url.startswith('https://'):
+        elif self.fetcher.upgrade and url.startswith('https://') and urlsplit(url).port is None:
             url = 'http://' + url[8:]
         return html.escape(url)
 
